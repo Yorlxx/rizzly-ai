@@ -33,6 +33,23 @@ interface GenerateResponse {
   error?: string;
 }
 
+// The free AI tier gets saturated in short spikes. When the API answers with a
+// temporary status, one automatic retry usually succeeds without the user
+// having to tap "Generar" again.
+const MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 1_500;
+const REQUEST_TIMEOUT_MS = 60_000;
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+const GENERIC_ERROR =
+  "No pudimos generar las respuestas. Intenta de nuevo en un momento.";
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
 export function Generator() {
   const [mode, setMode] = useState<TabMode>("chat");
   const [image, setImage] = useState<ProcessedImage | null>(null);
@@ -42,6 +59,7 @@ export function Generator() {
   const [error, setError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const resultsRef = useRef<HTMLDivElement>(null);
   const processingId = useRef(0);
@@ -132,6 +150,7 @@ export function Generator() {
     setSuggestions([]);
     setStatus("idle");
     setError(null);
+    setRetrying(false);
   }
 
   function handleModeChange(next: TabMode) {
@@ -140,6 +159,7 @@ export function Generator() {
     setSuggestions([]);
     setStatus("idle");
     setError(null);
+    setRetrying(false);
   }
 
   function handleStyleChange(next: StyleId) {
@@ -147,6 +167,7 @@ export function Generator() {
     setSuggestions([]);
     setStatus("idle");
     setError(null);
+    setRetrying(false);
   }
 
   async function handleGenerate() {
@@ -155,77 +176,121 @@ export function Generator() {
     setStatus("loading");
     setSuggestions([]);
     setError(null);
+    setRetrying(false);
 
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 60_000);
+    const payload = JSON.stringify({
+      imageBase64: image.base64,
+      mimeType: image.mimeType,
+      mode,
+      style,
+    });
 
-    try {
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageBase64: image.base64,
-          mimeType: image.mimeType,
-          mode,
-          style,
-        }),
-        signal: controller.signal,
-      });
+    let lastError: Error | null = null;
 
-      const data = (await response
-        .json()
-        .catch(() => null)) as GenerateResponse | null;
-
-      if (!response.ok) {
-        throw new Error(
-          data?.error ||
-            "No pudimos generar las respuestas. Intenta de nuevo en un momento.",
-        );
-      }
-
-      const nextSuggestions = Array.isArray(data?.suggestions)
-        ? data.suggestions
-            .filter(
-              (item): item is Suggestion =>
-                Boolean(item) &&
-                typeof item.reply === "string" &&
-                item.reply.trim().length > 0,
-            )
-            .slice(0, 3)
-        : [];
-
-      if (nextSuggestions.length === 0) {
-        throw new Error("La respuesta llegó vacía. Intenta generar otra vez.");
-      }
-
-      setSuggestions(nextSuggestions);
-      setStatus("success");
-      window.setTimeout(() => {
-        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 150);
-    } catch (cause) {
-      setStatus("error");
-      setError(
-        cause instanceof DOMException && cause.name === "AbortError"
-          ? "La generación tardó demasiado. Revisa tu conexión e intenta de nuevo."
-          : cause instanceof Error
-            ? cause.message
-            : "Algo salió mal. Intenta de nuevo.",
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(
+        () => controller.abort(),
+        REQUEST_TIMEOUT_MS,
       );
-    } finally {
-      window.clearTimeout(timeout);
+
+      try {
+        const response = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          signal: controller.signal,
+        });
+
+        const data = (await response
+          .json()
+          .catch(() => null)) as GenerateResponse | null;
+
+        if (!response.ok) {
+          const message = data?.error || GENERIC_ERROR;
+
+          // Saturation is temporary: wait a moment and retry once for the user.
+          if (
+            attempt < MAX_ATTEMPTS &&
+            RETRYABLE_STATUSES.has(response.status)
+          ) {
+            lastError = new Error(message);
+            setRetrying(true);
+            await wait(RETRY_DELAY_MS);
+            continue;
+          }
+
+          throw new Error(message);
+        }
+
+        const nextSuggestions = Array.isArray(data?.suggestions)
+          ? data.suggestions
+              .filter(
+                (item): item is Suggestion =>
+                  Boolean(item) &&
+                  typeof item.reply === "string" &&
+                  item.reply.trim().length > 0,
+              )
+              .slice(0, 3)
+          : [];
+
+        if (nextSuggestions.length === 0) {
+          throw new Error("La respuesta llegó vacía. Intenta generar otra vez.");
+        }
+
+        setSuggestions(nextSuggestions);
+        setStatus("success");
+        setRetrying(false);
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }, 150);
+        return;
+      } catch (cause) {
+        const isAbort =
+          cause instanceof DOMException && cause.name === "AbortError";
+
+        lastError = isAbort
+          ? new Error(
+              "La generación tardó demasiado. Revisa tu conexión e intenta de nuevo.",
+            )
+          : cause instanceof Error
+            ? cause
+            : new Error("Algo salió mal. Intenta de nuevo.");
+
+        // A dropped connection can also be transient, but a timeout is not
+        // retried to avoid making the user wait twice as long.
+        const isNetworkError = !isAbort && cause instanceof TypeError;
+        if (attempt < MAX_ATTEMPTS && isNetworkError) {
+          setRetrying(true);
+          await wait(RETRY_DELAY_MS);
+          continue;
+        }
+
+        break;
+      } finally {
+        window.clearTimeout(timeout);
+      }
     }
+
+    setStatus("error");
+    setRetrying(false);
+    setError(lastError?.message ?? GENERIC_ERROR);
   }
 
-  const helper = isLoading
-    ? "Analizando tu imagen. Unos segundos..."
-    : isProcessing
-      ? "Optimizando la imagen en tu navegador..."
-      : !image
-        ? "Sube una captura para empezar."
-        : !style
-          ? "Ahora elige un modo de respuesta."
-          : "Todo listo: generaremos 3 opciones.";
+  const helper = retrying
+    ? "El servidor está ocupado. Reintentando automáticamente..."
+    : isLoading
+      ? "Analizando tu imagen. Unos segundos..."
+      : isProcessing
+        ? "Optimizando la imagen en tu navegador..."
+        : !image
+          ? "Sube una captura para empezar."
+          : !style
+            ? "Ahora elige un modo de respuesta."
+            : "Todo listo: generaremos 3 opciones.";
 
   return (
     <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(1.25rem+env(safe-area-inset-top))] sm:gap-5 sm:pt-[calc(2.5rem+env(safe-area-inset-top))]">
@@ -315,7 +380,7 @@ export function Generator() {
           {isLoading ? (
             <>
               <SpinnerIcon className="h-5 w-5 animate-spin" />
-              Generando respuestas...
+              {retrying ? "Reintentando..." : "Generando respuestas..."}
             </>
           ) : (
             <>
