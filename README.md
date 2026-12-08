@@ -2,6 +2,8 @@
 
 Sube una captura de tu chat o de una historia de Instagram, elige un tono y recibe **3 respuestas listas para copiar**. Gratis, sin registro y sin paywall.
 
+**Demo en vivo:** https://rizzly-ai.edson-quispe15.workers.dev
+
 ## Qué incluye
 
 - Pestañas **Chat** e **Insta Story** con títulos y ayudas propias.
