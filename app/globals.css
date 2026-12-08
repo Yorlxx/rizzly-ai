@@ -1,0 +1,234 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Segoe UI Variable Display", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-ink: #291b45;
+  --color-ink-soft: #786b90;
+  --color-brand: #7c5cff;
+  --color-brand-deep: #4c2bb8;
+
+  --shadow-card:
+    0 24px 60px -36px rgba(76, 43, 184, 0.4),
+    0 2px 8px -4px rgba(76, 43, 184, 0.08);
+  --shadow-pill: 0 8px 20px -10px rgba(76, 43, 184, 0.4);
+  --shadow-gold: 0 18px 38px -14px rgba(255, 176, 0, 0.65);
+  --shadow-violet: 0 14px 30px -14px rgba(124, 92, 255, 0.6);
+
+  --animate-fade-up: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop-in: pop-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-float-slow: float 13s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(0, -22px, 0) scale(1.04);
+    }
+  }
+
+  @keyframes shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background-color: #fbf9ff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 16px avoids the automatic zoom iOS/Android apply to focused fields. */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: #ddcffc;
+    color: #2a1754;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 3px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #d9ccf7 transparent;
+  }
+}
+
+@layer components {
+  .app-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background:
+      radial-gradient(
+        58rem 36rem at 4% -12%,
+        rgba(221, 205, 255, 0.8),
+        transparent 62%
+      ),
+      radial-gradient(
+        46rem 32rem at 104% 2%,
+        rgba(255, 223, 238, 0.75),
+        transparent 60%
+      ),
+      radial-gradient(
+        52rem 38rem at 48% 112%,
+        rgba(228, 217, 255, 0.75),
+        transparent 64%
+      ),
+      linear-gradient(180deg, #fbf8ff 0%, #fdfbff 50%, #ffffff 100%);
+  }
+
+  .app-blob {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: 0.55;
+    will-change: transform;
+  }
+
+  .app-blob--one {
+    top: -6rem;
+    left: -5rem;
+    width: 20rem;
+    height: 20rem;
+    background: #d8c6ff;
+    animation: var(--animate-float);
+  }
+
+  .app-blob--two {
+    top: 20%;
+    right: -7rem;
+    width: 18rem;
+    height: 18rem;
+    background: #ffd3e7;
+    animation: var(--animate-float-slow);
+  }
+
+  .app-blob--three {
+    bottom: -8rem;
+    left: 30%;
+    width: 22rem;
+    height: 22rem;
+    background: #c9bdff;
+    animation: var(--animate-float-slow);
+    animation-delay: -4s;
+  }
+
+  .app-card {
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: var(--shadow-card);
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: #f1ecfb;
+  }
+
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.85),
+      transparent
+    );
+    animation: var(--animate-shimmer);
+  }
+}
+
+@media (max-width: 430px) {
+  .app-card {
+    border-radius: 24px;
+  }
+
+  .app-blob {
+    filter: blur(58px);
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

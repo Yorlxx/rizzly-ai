@@ -1,0 +1,5 @@
+GEMINI_API_KEY=tu_clave_aqui
+
+# Opcional: sobrescribe los modelos por defecto (capa gratuita)
+# GEMINI_MODEL=gemini-3.5-flash
+# GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
